@@ -56,6 +56,10 @@ def build_trainer(cfg: TopKAcausalCrosscoderExperimentConfig) -> TopKStyleAcausa
         norm_scaling_factors_MP=frozen_norm_MP,
     )
 
+    # The data order uses its own random.Random(seed) (data/shuffle.py), so this seeds only the init.
+    torch.manual_seed(cfg.seed)
+    logger.info(f"torch.manual_seed({cfg.seed}) for the crosscoder initialization")
+
     if resume_from is not None:
         # Weights are overwritten by load_train_state below, so skip the
         # (dataloader-consuming) data-point init and use the cheap transpose init.
