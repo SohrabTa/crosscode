@@ -1,3 +1,4 @@
+# This config is the PP-06a run of 2026-10-13 and runs only at commit e438f5c (layer 16 twice, one seed for the job).
 # Per-layer BatchTopK SAEs on ProtT5, the comparison point for roadmap PP-06a.
 #
 # Run with crosscode/trainers/topk_layerwise_sae/run.py (scripts/submit_layerwise_sae.sh). One job

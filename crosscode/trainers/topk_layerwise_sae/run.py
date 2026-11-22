@@ -6,13 +6,17 @@ ProtT5 forward pass and the shuffled batches, and nothing else. Each SAE has its
 optimizer, firing tracker and save dir (<save_dir>/sae<p>_<hookpoint>/).
 
 The config is a TopKAcausalCrosscoderExperimentConfig. `hookpoints` lists the SAE layers, and
-`crosscoder` gives the settings of each SAE. A hookpoint that occurs two times gives two SAEs with
-different initializations (a seed-variance pair). There is no chunked resume. The run ends at
-num_steps or when the data runs out, whichever comes first.
+`crosscoder` gives the settings of each SAE. Each SAE is built right after
+torch.manual_seed(sae_init_seed(cfg.seed, hookpoint)), so a layer starts from the same weights
+wherever it sits in the job. Duplicate hookpoints raise ValueError: the PP-06a seed-variance pair
+(6 SAEs, layer 16 twice, seed 42) ran at commit e438f5c; two SAEs at one hookpoint are no longer
+supported. There is no chunked resume. The run ends at num_steps or when the data runs out,
+whichever comes first.
 
     uv run crosscode/trainers/topk_layerwise_sae/run.py training_config_layerwise_sae.yaml
 """
 
+import re
 import time
 
 import fire
@@ -58,6 +62,20 @@ class OneHookpointView(ActivationsDataloader[ModelHookpointActivationsBatch]):
         raise NotImplementedError("train_layerwise gives the batches to the trainers")
 
 
+def sae_init_seed(base_seed: int, hookpoint: str) -> int:
+    """Return the torch seed of one SAE: 1000 * base_seed + the block number of the hookpoint.
+
+    Each (replicate, layer) thus gets its own random stream, also across jobs. A crosscoder seeds
+    torch with base_seed itself, and base_seed < 1000 keeps the two kinds of seed apart.
+
+    Raises ValueError if the hookpoint name has no block number.
+    """
+    match = re.search(r"blocks\.(\d+)\.", hookpoint)
+    if match is None:
+        raise ValueError(f"hookpoint {hookpoint!r} has no block number")
+    return 1000 * base_seed + int(match.group(1))
+
+
 def build_layerwise(
     cfg: TopKAcausalCrosscoderExperimentConfig,
 ) -> tuple[ModelHookpointActivationsDataloader, list[TopKStyleAcausalCrosscoderTrainer]]:
@@ -65,8 +83,11 @@ def build_layerwise(
         raise ValueError("train_layerwise supports batch_topk without gradient accumulation only")
     if cfg.train.resume_from is not None:
         raise ValueError("train_layerwise has no resume. Size num_steps to one job")
-    torch.manual_seed(cfg.seed)
-    logger.info(f"torch.manual_seed({cfg.seed}) for the SAE initialization")
+    duplicates = {h for h in cfg.hookpoints if cfg.hookpoints.count(h) > 1}
+    if duplicates:
+        # equal hookpoints would draw the same init stream; a seed-variance replicate goes into
+        # another job with another cfg.seed
+        raise ValueError(f"train_layerwise needs distinct hookpoints, duplicates: {sorted(duplicates)}")
     logger.info(f"torch {torch.__version__}, float32_matmul_precision={torch.get_float32_matmul_precision()}")
 
     device = get_device()
@@ -82,6 +103,9 @@ def build_layerwise(
     wandb_run = build_wandb_run(cfg)
     trainers = []
     for p, hookpoint in enumerate(cfg.hookpoints):
+        seed = sae_init_seed(cfg.seed, hookpoint)
+        torch.manual_seed(seed)
+        logger.info(f"torch.manual_seed({seed}) for the SAE at {hookpoint}")
         sae = ModelHookpointAcausalCrosscoder(
             n_models=len(llms),
             n_hookpoints=1,

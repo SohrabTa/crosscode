@@ -1,0 +1,69 @@
+# FP-12: the crosscoder of the FP-12 comparison, one epoch of chunk_00 with its own full schedule
+# (warmup 5 % and warmdown 20 % of 2,199,187 steps), no resume. Submit with
+# scripts/submit_fp12.sh; it overrides seed and experiment_name per job. Same regime as
+# training_config_fp12_sae.yaml: the values that config writes and training_config_full_uniref.yaml
+# leaves at defaults are spelled out here too, so the two FP-12 configs show the same values.
+data:
+  token_sequence_loader:
+    type: "fasta"
+    fasta_path: "/workspace/data/external/uniprot/release-2019_01/uniref/uniref50/chunks_512/chunk_00.fasta"
+    max_sequence_length: 512
+  activations_harvester:
+    llms:
+      - hf_model_name: Rostlab/prot_t5_xl_uniref50
+        base_architecture_name: T5ForConditionalGeneration
+    harvesting_batch_size: 128
+    inference_dtype: float32
+    cache_mode: "no_cache"
+  activations_shuffle_buffer_size: 400_000
+  n_tokens_for_norm_estimate: 100_000
+crosscoder:
+  n_latents: 8192
+  k: 32
+  init_strategy: "anthropic_transpose"
+  dec_init_norm: 0.1
+train:
+  # one epoch of chunk_00: 1,126,023,651 residues / 512 per batch, rounded up
+  batch_size: 512
+  num_steps: 2_199_187
+  save_every_n_steps: 629_973
+  log_every_n_steps: 10
+  topk_style: "batch_topk"
+  dead_latents_threshold_n_examples: 5_000_000
+  k_aux: 512 # heuristic model_dim / 2
+  lambda_aux: 0.03125 # 1/32
+  resume_from: null # own schedule over one chunk, no predecessor
+experiment_name: "fp12_crosscoder_l8192_k32_bs512_chunk0" # submit_fp12.sh appends the seed
+append_timestamp: false
+seed: 1 # the crosscoder uses the base seed itself
+wandb:
+  entity: "sohrab-train"
+  project: "crosscoders-protT5"
+base_save_dir: "/workspace/model_checkpoints"
+cache_dir: "/workspace/hf_home/"
+hookpoints: [
+  "encoder.blocks.1.hook_resid_post",
+  "encoder.blocks.2.hook_resid_post",
+  "encoder.blocks.3.hook_resid_post",
+  "encoder.blocks.4.hook_resid_post",
+  "encoder.blocks.5.hook_resid_post",
+  "encoder.blocks.6.hook_resid_post",
+  "encoder.blocks.7.hook_resid_post",
+  "encoder.blocks.8.hook_resid_post",
+  "encoder.blocks.9.hook_resid_post",
+  "encoder.blocks.10.hook_resid_post",
+  "encoder.blocks.11.hook_resid_post",
+  "encoder.blocks.12.hook_resid_post",
+  "encoder.blocks.13.hook_resid_post",
+  "encoder.blocks.14.hook_resid_post",
+  "encoder.blocks.15.hook_resid_post",
+  "encoder.blocks.16.hook_resid_post",
+  "encoder.blocks.17.hook_resid_post",
+  "encoder.blocks.18.hook_resid_post",
+  "encoder.blocks.19.hook_resid_post",
+  "encoder.blocks.20.hook_resid_post",
+  "encoder.blocks.21.hook_resid_post",
+  "encoder.blocks.22.hook_resid_post",
+  "encoder.blocks.23.hook_resid_post",
+  "encoder.blocks.24.hook_resid_post"
+]
