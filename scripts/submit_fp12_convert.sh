@@ -32,6 +32,8 @@ HF_HOME_HOST="/dss/dssfs02/lwp-dss-0001/pn67na/pn67na-dss-0000/ga25ley2/hf_home"
 DATA_DIR="/dss/dssfs02/lwp-dss-0001/pn67na/pn67na-dss-0000/ga25ley2/data"
 MOUNTS="${INTERPLM_DIR}:/workspace/InterPLM,${SCC_DIR}:/workspace/scc,${CROSSCODE_DIR}:/workspace/crosscode"
 MOUNTS="${MOUNTS},${CKPT_DIR}:/workspace/model_checkpoints,${HF_HOME_HOST}:/workspace/hf_home,${DATA_DIR}:/workspace/data"
+# Without this export, transformers downloads ProtT5 into ~/.cache in the 100 GB home (job 5989363 failed so).
+export HF_HOME="/workspace/hf_home"
 
 echo "FP-12 conversion on $(hostname) at $(date), converter commit $(git -C "${SCC_DIR}" rev-parse HEAD)"
 
